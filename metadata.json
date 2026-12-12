@@ -1,0 +1,10 @@
+{
+  "name": "MapiLedger",
+  "description": "Small-batch production ledger for Indian food makers, bakers, and cafes to track ingredient stock, batch yields, unit costs in INR, and gross margin.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,176 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Shared Hardened Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // 3. Entity Validation Blueprints (synchronized with firebase-blueprint.json)
+    function isValidUserProfile(data) {
+      return data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 120
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.fullName is string
+        && data.fullName.size() >= 1
+        && data.fullName.size() <= 80
+        && data.kitchenName is string
+        && data.kitchenName.size() >= 1
+        && data.kitchenName.size() <= 100
+        && data.planTier in ['starter', 'artisan', 'bakehouse']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSimulation(data, userId, simulationId) {
+      return data.id is string
+        && isValidId(data.id)
+        && data.id == simulationId
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 60
+        && data.yieldUnits is number
+        && data.yieldUnits >= 1
+        && data.yieldUnits <= 100000
+        && data.damagedUnits is number
+        && data.damagedUnits >= 0
+        && data.damagedUnits < data.yieldUnits
+        && data.yieldUnitLabel is string
+        && data.yieldUnitLabel.size() >= 1
+        && data.yieldUnitLabel.size() <= 30
+        && data.sellingPricePerUnitInr is number
+        && data.sellingPricePerUnitInr >= 0
+        && data.sellingPricePerUnitInr <= 1000000
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 50
+        && data.items[0] is map
+        && data.totalCostInr is number
+        && data.totalCostInr >= 0
+        && data.costPerUnitInr is number
+        && data.costPerUnitInr >= 0
+        && data.grossMarginPct is number
+        && data.grossMarginPct >= -1000
+        && data.grossMarginPct <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection: /users/{userId} (Strict PII Isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'email', 'fullName', 'kitchenName', 'planTier', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'fullName', 'kitchenName', 'planTier', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming())
+        && incoming().planTier == 'starter'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().planTier == existing().planTier
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'kitchenName', 'email', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // 5. Subcollection: /users/{userId}/simulations/{simulationId} (Master Gate + Owner Isolation)
+      match /simulations/{simulationId} {
+        allow get: if isValidId(userId)
+          && isValidId(simulationId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isSignedIn() && request.auth.uid == userId && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(simulationId)
+          && isVerifiedUser()
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().keys().hasAll([
+            'id', 'userId', 'title', 'category', 'yieldUnits', 'damagedUnits',
+            'yieldUnitLabel', 'sellingPricePerUnitInr', 'items',
+            'totalCostInr', 'costPerUnitInr', 'grossMarginPct', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'id', 'userId', 'title', 'category', 'yieldUnits', 'damagedUnits',
+            'yieldUnitLabel', 'sellingPricePerUnitInr', 'items',
+            'totalCostInr', 'costPerUnitInr', 'grossMarginPct', 'createdAt', 'updatedAt'
+          ])
+          && isValidSimulation(incoming(), userId, simulationId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isValidId(simulationId)
+          && isVerifiedUser()
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidSimulation(incoming(), userId, simulationId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'category', 'yieldUnits', 'damagedUnits', 'yieldUnitLabel',
+              'sellingPricePerUnitInr', 'items', 'totalCostInr', 'costPerUnitInr',
+              'grossMarginPct', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(userId)
+          && isValidId(simulationId)
+          && isVerifiedUser()
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+      }
+    }
+  }
+}

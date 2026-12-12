@@ -1,0 +1,157 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private bakery operator account profile linked to Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "minLength": 3,
+          "maxLength": 120,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Operator display name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "kitchenName": {
+          "type": "string",
+          "description": "Bakery or cafe name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "planTier": {
+          "type": "string",
+          "description": "Subscription tier.",
+          "enum": ["starter", "artisan", "bakehouse"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["uid", "email", "fullName", "kitchenName", "planTier", "createdAt", "updatedAt"]
+    },
+    "RecipeSimulation": {
+      "title": "RecipeSimulation",
+      "description": "User-isolated recipe cost and gross margin simulation snapshot.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique simulation identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Authentication UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Scenario title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Bakery category.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "yieldUnits": {
+          "type": "number",
+          "description": "Total units produced in batch simulation."
+        },
+        "damagedUnits": {
+          "type": "number",
+          "description": "Units lost to cracking or spoilage."
+        },
+        "yieldUnitLabel": {
+          "type": "string",
+          "description": "Display label for yield units (e.g., tubs, loaves).",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "sellingPricePerUnitInr": {
+          "type": "number",
+          "description": "Selling price per unit in INR."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of up to 50 simulated ingredient lines."
+        },
+        "totalCostInr": {
+          "type": "number",
+          "description": "Calculated total batch cost in INR."
+        },
+        "costPerUnitInr": {
+          "type": "number",
+          "description": "Calculated cost per sellable unit in INR."
+        },
+        "grossMarginPct": {
+          "type": "number",
+          "description": "Calculated gross margin percentage."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "title",
+        "category",
+        "yieldUnits",
+        "damagedUnits",
+        "yieldUnitLabel",
+        "sellingPricePerUnitInr",
+        "items",
+        "totalCostInr",
+        "costPerUnitInr",
+        "grossMarginPct",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile isolated by owner UID."
+    },
+    "/users/{userId}/simulations/{simulationId}": {
+      "schema": { "$ref": "#/entities/RecipeSimulation" },
+      "description": "Private recipe cost simulation records belonging strictly to the parent user."
+    }
+  }
+}
